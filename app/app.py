@@ -213,89 +213,314 @@ with k5:
     </div>
     """, unsafe_allow_html=True)
 
-st.markdown("### 📋 Recommended Stock Purchase Order (Replenishment Plan)")
+tab_plan, tab_visual = st.tabs(["📋 Purchase Plan", "📈 Visual Insights"])
 
-# Filter and format table
-display_df = results_df.copy()
-display_df['Status'] = display_df['Recommended_Purchase_Units'].apply(
-    lambda x: "✅ Purchase" if x > 0 else "❌ Skip (Stock Full)"
-)
+with tab_plan:
+    st.markdown("### 📋 Recommended Stock Purchase Order (Replenishment Plan)")
 
-cols_order = [
-    'Status', 'product_name', 'category', 'Seasonal_Impact', 'wholesale_cost_pkr', 'selling_price_pkr',
-    'current_stock_in_hand', 'Predicted_Demand_Horizon', 'Net_Restock_Needed',
-    'Recommended_Purchase_Units', 'Allocated_Cost_PKR', 'Projected_Profit_PKR'
-]
-
-formatted_df = display_df[cols_order].rename(columns={
-    'product_name': 'Product Name',
-    'category': 'Category',
-    'Seasonal_Impact': 'Market / Seasonal Dynamics',
-    'wholesale_cost_pkr': 'Wholesale Cost (Rs.)',
-    'selling_price_pkr': 'Retail Price (Rs.)',
-    'current_stock_in_hand': 'Current Stock in Hand',
-    'Predicted_Demand_Horizon': 'Forecasted Total Demand',
-    'Net_Restock_Needed': 'Net Restock Needed',
-    'Recommended_Purchase_Units': 'Recommended Buy Qty',
-    'Allocated_Cost_PKR': 'Allocated Spend (Rs.)',
-    'Projected_Profit_PKR': 'Projected Profit (Rs.)'
-})
-
-st.dataframe(
-    formatted_df.style.format({
-        'Wholesale Cost (Rs.)': 'Rs. {:,.0f}',
-        'Retail Price (Rs.)': 'Rs. {:,.0f}',
-        'Allocated Spend (Rs.)': 'Rs. {:,.0f}',
-        'Projected Profit (Rs.)': 'Rs. {:,.0f}',
-        'Current Stock in Hand': '{:d}',
-        'Forecasted Total Demand': '{:d}',
-        'Net Restock Needed': '{:d}',
-        'Recommended Buy Qty': '{:d}'
-    }),
-    use_container_width=True,
-    height=420
-)
-
-# Export CSV Button
-csv_data = formatted_df.to_csv(index=False).encode('utf-8')
-st.download_button(
-    label="📥 Export Recommended Purchase Order (CSV)",
-    data=csv_data,
-    file_name="ShopMind_AI_Purchase_Order.csv",
-    mime="text/csv"
-)
-
-st.markdown("---")
-st.markdown("### 📈 Visual Replenishment Insights")
-
-vcol1, vcol2 = st.columns(2)
-
-with vcol1:
-    cat_spending = results_df.groupby('category')['Allocated_Cost_PKR'].sum().reset_index()
-    fig_pie = px.pie(
-        cat_spending, 
-        values='Allocated_Cost_PKR', 
-        names='category', 
-        title="Budget Allocation by Product Category",
-        hole=0.45,
-        color_discrete_sequence=px.colors.qualitative.Prism
+    # Filter and format table
+    display_df = results_df.copy()
+    display_df['Status'] = display_df['Recommended_Purchase_Units'].apply(
+        lambda x: "✅ Purchase" if x > 0 else "❌ Skip (Stock Full)"
     )
-    fig_pie.update_traces(textposition='inside', textinfo='percent+label')
-    st.plotly_chart(fig_pie, use_container_width=True)
-    
-with vcol2:
-    fig_bar = px.bar(
-        results_df[results_df['Recommended_Purchase_Units'] > 0],
-        x='product_name',
-        y=['current_stock_in_hand', 'Recommended_Purchase_Units', 'Predicted_Demand_Horizon'],
-        barmode='group',
-        title="Current Stock in Hand vs Recommended Buy vs Total Forecasted Demand",
-        labels={'value': 'Units', 'product_name': 'Product', 'variable': 'Inventory Metric'},
-        color_discrete_map={
-            'current_stock_in_hand': '#F59E0B',
-            'Recommended_Purchase_Units': '#1E3A8A',
-            'Predicted_Demand_Horizon': '#0D9488'
-        }
+
+    cols_order = [
+        'Status', 'product_name', 'category', 'Seasonal_Impact', 'wholesale_cost_pkr', 'selling_price_pkr',
+        'current_stock_in_hand', 'Predicted_Demand_Horizon', 'Net_Restock_Needed',
+        'Recommended_Purchase_Units', 'Allocated_Cost_PKR', 'Projected_Profit_PKR'
+    ]
+
+    formatted_df = display_df[cols_order].rename(columns={
+        'product_name': 'Product Name',
+        'category': 'Category',
+        'Seasonal_Impact': 'Market / Seasonal Dynamics',
+        'wholesale_cost_pkr': 'Wholesale Cost (Rs.)',
+        'selling_price_pkr': 'Retail Price (Rs.)',
+        'current_stock_in_hand': 'Current Stock in Hand',
+        'Predicted_Demand_Horizon': 'Forecasted Total Demand',
+        'Net_Restock_Needed': 'Net Restock Needed',
+        'Recommended_Purchase_Units': 'Recommended Buy Qty',
+        'Allocated_Cost_PKR': 'Allocated Spend (Rs.)',
+        'Projected_Profit_PKR': 'Projected Profit (Rs.)'
+    })
+
+    st.dataframe(
+        formatted_df.style.format({
+            'Wholesale Cost (Rs.)': 'Rs. {:,.0f}',
+            'Retail Price (Rs.)': 'Rs. {:,.0f}',
+            'Allocated Spend (Rs.)': 'Rs. {:,.0f}',
+            'Projected Profit (Rs.)': 'Rs. {:,.0f}',
+            'Current Stock in Hand': '{:d}',
+            'Forecasted Total Demand': '{:d}',
+            'Net Restock Needed': '{:d}',
+            'Recommended Buy Qty': '{:d}'
+        }),
+        use_container_width=True,
+        height=420
     )
-    fig_bar.update_layout(xaxis_tickangle=-45)
-    st.plotly_chart(fig_bar, use_container_width=True)
+
+    # Export CSV Button
+    csv_data = formatted_df.to_csv(index=False).encode('utf-8')
+    st.download_button(
+        label="📥 Export Recommended Purchase Order (CSV)",
+        data=csv_data,
+        file_name="ShopMind_AI_Purchase_Order.csv",
+        mime="text/csv"
+    )
+
+
+with tab_visual:
+    st.markdown("### 📈 Visual Replenishment Insights")
+
+    # Shared cohesive color palette
+    CAT_COLORS = {
+        'Fashion': '#1E3A8A',
+        'Home & Furniture': '#0D9488',
+        'Electronic': '#F59E0B',
+    }
+    CHART_FONT = dict(family="Inter, Segoe UI, Arial, sans-serif", color="#1E293B")
+
+
+    def _short_name(name, max_len=32):
+        s = str(name)
+        return s if len(s) <= max_len else s[: max_len - 1].rstrip() + "…"
+
+
+    # Filter active purchase items (fallback to full df if none)
+    active_df = results_df[results_df['Recommended_Purchase_Units'] > 0].copy()
+    if active_df.empty:
+        active_df = results_df.copy()
+
+    # -------------------------------------------------------------------------
+    # ROW 1: Budget Allocation Donut + Investment vs Profit by Category
+    # -------------------------------------------------------------------------
+    vcol1, vcol2 = st.columns(2)
+
+    with vcol1:
+        cat_summary = (
+            results_df.groupby('category', as_index=False)
+            .agg(
+                Allocated_Cost_PKR=('Allocated_Cost_PKR', 'sum'),
+                Projected_Profit_PKR=('Projected_Profit_PKR', 'sum'),
+                Units=('Recommended_Purchase_Units', 'sum'),
+            )
+        )
+        cat_summary = cat_summary[cat_summary['Allocated_Cost_PKR'] > 0]
+
+        total_spent_val = float(summary['Total_Spent_PKR'])
+        center_label = f"<b>Rs. {total_spent_val/1000:,.0f}k</b><br><span style='font-size:11px;color:#64748B'>Invested</span>"
+
+        fig_pie = go.Figure(
+            data=[
+                go.Pie(
+                    labels=cat_summary['category'],
+                    values=cat_summary['Allocated_Cost_PKR'],
+                    hole=0.62,
+                    marker=dict(
+                        colors=[CAT_COLORS.get(c, '#6366F1') for c in cat_summary['category']],
+                        line=dict(color='#FFFFFF', width=3),
+                    ),
+                    textinfo='percent',
+                    textfont=dict(size=13, color='#FFFFFF'),
+                    hovertemplate="<b>%{label}</b><br>Spend: Rs. %{value:,.0f}<br>Share: %{percent}<extra></extra>",
+                    sort=False,
+                )
+            ]
+        )
+        fig_pie.update_layout(
+            title=dict(text="Budget Spend by Category", font=dict(size=15, color='#0F172A'), x=0.02),
+            font=CHART_FONT,
+            height=370,
+            margin=dict(t=55, b=50, l=20, r=20),
+            legend=dict(orientation='h', yanchor='top', y=-0.05, xanchor='center', x=0.5, font=dict(size=12)),
+            annotations=[dict(text=center_label, x=0.5, y=0.5, font_size=18, showarrow=False, font=CHART_FONT)],
+            paper_bgcolor='rgba(0,0,0,0)',
+            plot_bgcolor='rgba(0,0,0,0)',
+        )
+        st.plotly_chart(fig_pie, use_container_width=True)
+
+    with vcol2:
+        fig_cat_bar = go.Figure()
+        fig_cat_bar.add_trace(
+            go.Bar(
+                name='Capital Invested',
+                x=cat_summary['category'],
+                y=cat_summary['Allocated_Cost_PKR'],
+                marker_color='#1E3A8A',
+                marker_line_width=0,
+                text=[f"Rs. {v/1000:,.0f}k" for v in cat_summary['Allocated_Cost_PKR']],
+                textposition='outside',
+                textfont=dict(size=11, color='#1E293B'),
+                hovertemplate="<b>%{x}</b><br>Capital Invested: Rs. %{y:,.0f}<extra></extra>",
+            )
+        )
+        fig_cat_bar.add_trace(
+            go.Bar(
+                name='Expected Profit',
+                x=cat_summary['category'],
+                y=cat_summary['Projected_Profit_PKR'],
+                marker_color='#0D9488',
+                marker_line_width=0,
+                text=[f"Rs. {v/1000:,.0f}k" for v in cat_summary['Projected_Profit_PKR']],
+                textposition='outside',
+                textfont=dict(size=11, color='#0F766E'),
+                hovertemplate="<b>%{x}</b><br>Expected Profit: Rs. %{y:,.0f}<extra></extra>",
+            )
+        )
+        fig_cat_bar.update_layout(
+            title=dict(text="Investment vs. Expected Profit by Category", font=dict(size=15, color='#0F172A'), x=0.02),
+            barmode='group',
+            bargap=0.28,
+            bargroupgap=0.10,
+            font=CHART_FONT,
+            height=370,
+            margin=dict(t=75, b=45, l=20, r=20),
+            yaxis=dict(
+                title=None,
+                gridcolor='#E2E8F0',
+                zeroline=False,
+                tickprefix='Rs. ',
+                rangemode='tozero',
+            ),
+            xaxis=dict(title=None, showgrid=False),
+            legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1.0, font=dict(size=12)),
+            paper_bgcolor='rgba(0,0,0,0)',
+            plot_bgcolor='rgba(0,0,0,0)',
+        )
+        st.plotly_chart(fig_cat_bar, use_container_width=True)
+
+    # -------------------------------------------------------------------------
+    # ROW 2: Full-Width Horizontal Inventory Coverage Chart (No Cramped Labels!)
+    # -------------------------------------------------------------------------
+    cov_df = results_df.copy()
+    cov_df['short_name'] = cov_df['product_name'].apply(lambda x: _short_name(x, 36))
+    cov_df = cov_df.sort_values(by='Predicted_Demand_Horizon', ascending=True)
+
+    fig_cov = go.Figure()
+    fig_cov.add_trace(
+        go.Bar(
+            name='Current Stock in Hand',
+            y=cov_df['short_name'],
+            x=cov_df['current_stock_in_hand'],
+            orientation='h',
+            marker_color='#F59E0B',
+            hovertemplate="<b>%{y}</b><br>Current Stock: %{x} units<extra></extra>",
+        )
+    )
+    fig_cov.add_trace(
+        go.Bar(
+            name='Recommended Buy Qty',
+            y=cov_df['short_name'],
+            x=cov_df['Recommended_Purchase_Units'],
+            orientation='h',
+            marker_color='#1E3A8A',
+            hovertemplate="<b>%{y}</b><br>Recommended Buy: %{x} units<extra></extra>",
+        )
+    )
+    fig_cov.add_trace(
+        go.Scatter(
+            name='Forecasted Demand Target',
+            y=cov_df['short_name'],
+            x=cov_df['Predicted_Demand_Horizon'],
+            mode='markers',
+            marker=dict(symbol='diamond', size=10, color='#0D9488', line=dict(width=1.5, color='#FFFFFF')),
+            hovertemplate="<b>%{y}</b><br>Forecasted Demand: %{x} units<extra></extra>",
+        )
+    )
+    fig_cov.update_layout(
+        title=dict(
+            text="Inventory Coverage: Current Stock + Recommended Buy vs. Forecasted Demand",
+            font=dict(size=15, color='#0F172A'),
+            x=0.01,
+        ),
+        barmode='stack',
+        font=CHART_FONT,
+        height=max(460, len(cov_df) * 28 + 90),
+        margin=dict(t=70, b=40, l=15, r=25),
+        xaxis=dict(title="Units", gridcolor='#E2E8F0', zeroline=False),
+        yaxis=dict(title=None, automargin=True),
+        legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1.0, font=dict(size=12)),
+        paper_bgcolor='rgba(0,0,0,0)',
+        plot_bgcolor='rgba(0,0,0,0)',
+    )
+    st.plotly_chart(fig_cov, use_container_width=True)
+
+    # -------------------------------------------------------------------------
+    # ROW 3: Top Profit Contributors + Capital Efficiency Scatter
+    # -------------------------------------------------------------------------
+    bcol1, bcol2 = st.columns(2)
+
+    with bcol1:
+        top_df = active_df.sort_values(by='Projected_Profit_PKR', ascending=False).head(10).copy()
+        top_df['short_name'] = top_df['product_name'].apply(lambda x: _short_name(x, 28))
+        top_df = top_df.sort_values(by='Projected_Profit_PKR', ascending=True)
+
+        fig_top = px.bar(
+            top_df,
+            x='Projected_Profit_PKR',
+            y='short_name',
+            color='category',
+            orientation='h',
+            color_discrete_map=CAT_COLORS,
+            text=[f"Rs. {v:,.0f}" for v in top_df['Projected_Profit_PKR']],
+            labels={'Projected_Profit_PKR': 'Projected Profit (PKR)', 'short_name': '', 'category': 'Category'},
+        )
+        fig_top.update_traces(
+            textposition='outside',
+            textfont=dict(size=10.5, color='#1E293B'),
+            hovertemplate="<b>%{y}</b><br>Projected Profit: Rs. %{x:,.0f}<extra></extra>",
+        )
+        fig_top.update_layout(
+            title=dict(text="Top Profit Contributors (PKR)", font=dict(size=15, color='#0F172A'), x=0.02),
+            font=CHART_FONT,
+            height=390,
+            margin=dict(t=70, b=40, l=10, r=60),
+            xaxis=dict(title="Projected Profit (PKR)", gridcolor='#E2E8F0', zeroline=False),
+            yaxis=dict(title=None, automargin=True),
+            legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1.0, title=None, font=dict(size=11)),
+            paper_bgcolor='rgba(0,0,0,0)',
+            plot_bgcolor='rgba(0,0,0,0)',
+        )
+        st.plotly_chart(fig_top, use_container_width=True)
+
+    with bcol2:
+        eff_df = active_df.copy()
+        eff_df['ROI_Percent'] = (eff_df['Projected_Profit_PKR'] / eff_df['Allocated_Cost_PKR'].replace(0, np.nan) * 100).fillna(0).round(1)
+        fig_scatter = px.scatter(
+            eff_df,
+            x='Allocated_Cost_PKR',
+            y='Projected_Profit_PKR',
+            size='Recommended_Purchase_Units',
+            color='category',
+            color_discrete_map=CAT_COLORS,
+            hover_name='product_name',
+            custom_data=['Recommended_Purchase_Units', 'ROI_Percent'],
+            size_max=40,
+            labels={
+                'Allocated_Cost_PKR': 'Capital Spend (PKR)',
+                'Projected_Profit_PKR': 'Projected Profit (PKR)',
+                'category': 'Category',
+            },
+        )
+        fig_scatter.update_traces(
+            marker=dict(opacity=0.85, line=dict(width=1.2, color='#FFFFFF')),
+            hovertemplate=(
+                "<b>%{hovertext}</b><br>"
+                "Spend: Rs. %{x:,.0f}<br>"
+                "Profit: Rs. %{y:,.0f}<br>"
+                "Buy Qty: %{customdata[0]} units<br>"
+                "Unit ROI: %{customdata[1]}%<extra></extra>"
+            ),
+        )
+        fig_scatter.update_layout(
+            title=dict(text="Investment Efficiency Matrix (Size = Buy Qty)", font=dict(size=15, color='#0F172A'), x=0.02),
+            font=CHART_FONT,
+            height=390,
+            margin=dict(t=70, b=40, l=20, r=20),
+            xaxis=dict(title="Capital Spend (PKR)", gridcolor='#E2E8F0', zeroline=False),
+            yaxis=dict(title="Projected Profit (PKR)", gridcolor='#E2E8F0', zeroline=False),
+            legend=dict(orientation='h', yanchor='bottom', y=1.02, xanchor='right', x=1.0, title=None, font=dict(size=11)),
+            paper_bgcolor='rgba(0,0,0,0)',
+            plot_bgcolor='rgba(0,0,0,0)',
+        )
+        st.plotly_chart(fig_scatter, use_container_width=True)

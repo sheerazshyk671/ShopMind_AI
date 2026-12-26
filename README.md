@@ -17,7 +17,7 @@ ShopMind AI is an end-to-end decision-support platform designed for e-commerce a
 - **💰 Prescriptive Budget Knapsack (MILP):** Formulated using `scipy.optimize.milp` to maximize net margin subject to merchant budget ceilings, SKU concentration caps (max 25%), and warehouse stock deduction.
 - **🗓️ Dynamic Seasonality & Festive Calendar:** Dynamic date recognition with domain-aware event regimes (Pre-Eid/Ramadan demand spikes, wedding season surges, and late-season clearance decay).
 - **🛡️ Liquidity & Dead-Stock Protection:** When catalog restock demand is satisfied, surplus capital is preserved as unspent liquidity rather than tied up in excess inventory.
-- **💻 Interactive Streamlit Dashboard:** User-friendly web GUI featuring executive KPI cards, interactive Plotly visualizations, custom procurement CSV upload, and exportable purchase orders.
+- **💻 Interactive Streamlit Dashboard:** User-friendly web GUI with separate **Purchase Plan** and **Visual Insights** tabs, executive KPI cards, 5 interactive Plotly charts, custom procurement CSV upload, and exportable purchase orders.
 
 ---
 
@@ -31,7 +31,8 @@ ShopMind AI is an end-to-end decision-support platform designed for e-commerce a
 │   ├── train_models.py                   # Model training, benchmarking & serialization
 │   └── optimizer.py                      # MILP Bounded Knapsack engine with seasonality
 ├── models/
-│   └── best_sales_model.joblib           # Serialized production Random Forest pipeline
+│   ├── best_sales_model.joblib           # Serialized production Random Forest pipeline
+│   └── feature_defaults.json             # Training-only historical reference statistics
 ├── notebooks/
 │   └── ShopMind_AI_Pipeline.ipynb        # Documented Jupyter Notebook workflow
 ├── templates/
@@ -47,8 +48,8 @@ ShopMind AI is an end-to-end decision-support platform designed for e-commerce a
 
 ### 1. Clone & Install Dependencies
 ```bash
-git clone https://github.com/sheerazshyk671/ShopMind-AI.git
-cd ShopMind-AI
+git clone https://github.com/sheerazshyk671/ShopMind_AI.git
+cd ShopMind_AI
 pip install -r requirements.txt
 ```
 
@@ -65,16 +66,18 @@ jupyter notebook notebooks/ShopMind_AI_Pipeline.ipynb
 
 ---
 
-## 📈 Empirical Benchmarking Summary
+## 📈 Empirical Benchmarking Summary (5-Fold TimeSeriesSplit CV)
 
-| Model Architecture | MAE (Error) | RMSE (Error) | $R^2$ Score | Selection Status |
-| :--- | :---: | :---: | :---: | :--- |
-| **Category Historical Mean (Baseline)** | 1.3420 | 1.5019 | +0.0046 | Baseline Floor |
-| **Ridge Regression ($L_2$)** | 1.3395 | 1.5027 | +0.0035 | Linear Baseline |
-| **Decision Tree (CART)** | 1.3220 | 1.4989 | +0.0085 | Non-Linear Fit |
-| **KNN Regressor ($k=9$)** | 1.3674 | 1.5763 | -0.0965 | Curse of Dimensionality |
-| **Random Forest Regressor** | **1.3249** | **1.4931** | **+0.0162** | 🏆 **Production Model** |
-| **XGBoost Regressor** | 1.3291 | 1.4963 | +0.0119 | Competitive Ensemble |
+Models are tuned strictly on training folds with **5-Fold `TimeSeriesSplit` cross-validation** (zero test-set peeking) and evaluated on an unseen chronological hold-out set.
+
+| Model Architecture | MAE | RMSE | Test $R^2$ | Train $R^2$ | Overfit Gap | Selection Status |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Category Historical Mean (Baseline)** | 1.3420 | 1.5019 | +0.0046 | +0.0045 | -0.0001 | Baseline Floor |
+| **Ridge Regression ($L_2$, `alpha=200`)** | 1.3443 | 1.5010 | +0.0057 | +0.0107 | +0.0050 | Linear Baseline |
+| **Decision Tree (CART, `d=3, leaf=80`)** | 1.3264 | 1.4951 | +0.0135 | +0.0174 | +0.0038 | Non-Linear Fit |
+| **KNN Regressor (`k=51`)** | 1.3361 | 1.5113 | -0.0080 | +0.0301 | +0.0381 | Distance-Based |
+| **Random Forest (`d=3, leaf=50`)** | **1.3277** | **1.4934** | **+0.0157** | **+0.0191** | **+0.0034** | 🏆 **Production Model** |
+| **XGBoost (`d=2, lr=0.02, λ=5`)** | 1.3337 | 1.4952 | +0.0135 | +0.0193 | +0.0058 | Competitive Ensemble |
 
 ---
 
