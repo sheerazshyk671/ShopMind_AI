@@ -10,10 +10,62 @@ and Mixed-Integer Linear Programming (MILP) Budget Optimization:
 
 import json
 import os
+import pickle
 import numpy as np
 import pandas as pd
 import joblib
 from scipy.optimize import milp, LinearConstraint, Bounds
+
+_CACHED_MODEL = None
+
+
+def _load_or_fit_model(model_pipeline_path='models/best_sales_model.joblib'):
+    """
+    Loads the serialized ML pipeline; if unpickling fails across different
+    scikit-learn/Python versions (e.g. on Streamlit Cloud), transparently fits
+    the exact same regularized Random Forest pipeline from ecommerce_store_subset.csv
+    and caches it in memory.
+    """
+    global _CACHED_MODEL
+    if _CACHED_MODEL is not None:
+        return _CACHED_MODEL
+
+    try:
+        _CACHED_MODEL = joblib.load(model_pipeline_path)
+        return _CACHED_MODEL
+    except (TypeError, ValueError, EOFError, ModuleNotFoundError, AttributeError, pickle.UnpicklingError, OSError):
+        from sklearn.pipeline import Pipeline
+        from sklearn.compose import ColumnTransformer
+        from sklearn.preprocessing import OneHotEncoder, StandardScaler
+        from sklearn.ensemble import RandomForestRegressor
+        from src.data_preprocessing import (
+            load_and_preprocess_data,
+            chronological_train_test_split,
+            MODEL_CAT_COLS,
+            MODEL_NUM_COLS,
+        )
+
+        df_hist = load_and_preprocess_data('ecommerce_store_subset.csv', train_split_ratio=0.8)
+        train_df, _ = chronological_train_test_split(df_hist, split_ratio=0.8)
+
+        pipe = Pipeline([
+            ('preprocessor', ColumnTransformer(
+                transformers=[
+                    ('num', StandardScaler(), MODEL_NUM_COLS),
+                    ('cat', OneHotEncoder(handle_unknown='ignore', sparse_output=False), MODEL_CAT_COLS),
+                ]
+            )),
+            ('regressor', RandomForestRegressor(
+                n_estimators=150,
+                max_depth=3,
+                min_samples_leaf=50,
+                random_state=42,
+                n_jobs=-1,
+            )),
+        ])
+        pipe.fit(train_df[MODEL_CAT_COLS + MODEL_NUM_COLS], train_df['Quantity'])
+        _CACHED_MODEL = pipe
+        return _CACHED_MODEL
 
 
 def _load_feature_defaults(defaults_path='models/feature_defaults.json'):
@@ -307,8 +359,8 @@ def allocate_budget(
     month_sin = float(np.sin(2 * np.pi * month / 12.0))
     month_cos = float(np.cos(2 * np.pi * month / 12.0))
 
-    # Load ML Model Pipeline & training-set reference statistics
-    model = joblib.load(model_pipeline_path)
+    # Load ML Model Pipeline (with version-safe auto-fit fallback for cloud deployments)
+    model = _load_or_fit_model(model_pipeline_path)
     defaults = _load_feature_defaults()
 
     # Map specific retail product titles to exact ML trained families
