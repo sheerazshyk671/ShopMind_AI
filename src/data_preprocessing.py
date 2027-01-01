@@ -1,14 +1,6 @@
-"""
-Data Preprocessing, Cleaning, Leakage Audit and Chronological Splitting Module
-for ShopMind AI.
-Includes causal rolling lag features, cyclical seasonality, and train-only
-cold-start imputation (zero future leakage).
-"""
-
 import pandas as pd
 import numpy as np
 
-# 1 USD ≈ 280 PKR
 PKR_SCALE = 280.0
 
 CATEGORICAL_CLEAN_COLS = [
@@ -38,11 +30,6 @@ MODEL_NUM_COLS = [
 
 
 def load_and_preprocess_data(filepath='ecommerce_store_subset.csv', train_split_ratio=0.8):
-    """
-    Loads raw dataset, cleans strings, scales monetary fields to PKR, extracts
-    cyclical temporal features, and engineers strictly causal rolling demand lags.
-    Initial cold-start NaNs are filled using ONLY training-set statistics.
-    """
     df = pd.read_csv(filepath)
 
     df['Order_Date'] = pd.to_datetime(df['Order_Date'])
@@ -76,7 +63,6 @@ def load_and_preprocess_data(filepath='ecommerce_store_subset.csv', train_split_
 
     df['Discount'] = pd.to_numeric(df['Discount'], errors='coerce').fillna(0.0)
 
-    # Cold-start fallbacks from training slice only (no test leakage)
     split_idx = int(len(df) * train_split_ratio)
     train_slice = df.iloc[:split_idx]
     train_global_mean_qty = float(train_slice['Quantity'].mean())
@@ -98,10 +84,6 @@ def load_and_preprocess_data(filepath='ecommerce_store_subset.csv', train_split_
 
 
 def compute_train_feature_defaults(train_df):
-    """
-    Computes historical reference statistics strictly from the training fold
-    for clean, data-driven inference in src/optimizer.py.
-    """
     return {
         'global_mean_demand': float(train_df['Quantity'].mean()),
         'mean_discount': float(train_df['Discount'].mean()),
@@ -122,10 +104,6 @@ def compute_train_feature_defaults(train_df):
 
 
 def perform_leakage_audit(df):
-    """
-    Explicit Leakage Audit required by Sukkur IBA Guidelines.
-    Identifies features that CANNOT be known prior to or during order placement.
-    """
     leakage_features = {
         'Profit': 'Post-transaction accounting metric; directly defines Sales algebraically if retained.',
         'Profit_PKR': 'Scaled version of post-transaction profit.',
@@ -142,10 +120,6 @@ def perform_leakage_audit(df):
 
 
 def chronological_train_test_split(df, split_ratio=0.8):
-    """
-    Splits dataset chronologically: first 80% dates for Training, last 20% for Testing.
-    Zero random shuffle to satisfy course time-series validation rules.
-    """
     df_sorted = df.sort_values(by=['Order_Date', 'Time']).reset_index(drop=True)
     split_idx = int(len(df_sorted) * split_ratio)
 

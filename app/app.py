@@ -1,8 +1,3 @@
-"""
-ShopMind AI — Interactive Streamlit Web Application
-A Prescriptive Decision Support System for E-Commerce & Retail Sellers.
-"""
-
 import os
 import sys
 from pathlib import Path
@@ -149,9 +144,9 @@ with col_info:
 
 with st.spinner("Calculating optimal stock replenishment allocation..."):
     results_df, summary = allocate_budget(
-        candidate_df, 
-        total_budget_pkr=budget_input, 
-        procurement_date=procurement_date, 
+        candidate_df,
+        total_budget_pkr=budget_input,
+        procurement_date=procurement_date,
         special_event=special_event
     )
 
@@ -167,7 +162,7 @@ with k1:
         <div class="kpi-sub">Available Capital</div>
     </div>
     """, unsafe_allow_html=True)
-    
+
 with k2:
     st.markdown(f"""
     <div class="kpi-card">
@@ -176,7 +171,7 @@ with k2:
         <div class="kpi-sub">{(summary['Total_Spent_PKR']/summary['Total_Budget_PKR']*100):.1f}% Budget Utilized</div>
     </div>
     """, unsafe_allow_html=True)
-    
+
 with k3:
     st.markdown(f"""
     <div class="kpi-card">
@@ -185,7 +180,7 @@ with k3:
         <div class="kpi-sub">Safeguarded Liquidity</div>
     </div>
     """, unsafe_allow_html=True)
-    
+
 with k4:
     st.markdown(f"""
     <div class="kpi-card">
@@ -194,7 +189,7 @@ with k4:
         <div class="kpi-sub">Projected Net Margin</div>
     </div>
     """, unsafe_allow_html=True)
-    
+
 with k5:
     st.markdown(f"""
     <div class="kpi-card">

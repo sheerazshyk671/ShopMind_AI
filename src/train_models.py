@@ -1,9 +1,3 @@
-"""
-Machine Learning Training, Baseline Construction, TimeSeriesSplit CV Tuning,
-Overfitting Audit, and Cross-Family Comparison Pipeline for ShopMind AI.
-Strictly aligned with Sukkur IBA Machine Learning (BS-V) Course Outline Weeks.
-"""
-
 import json
 import os
 import joblib
@@ -33,7 +27,6 @@ RANDOM_STATE = 42
 
 
 def compute_mape(y_true, y_pred):
-    """Computes Mean Absolute Percentage Error (handling zeros)."""
     mask = y_true != 0
     if np.sum(mask) == 0:
         return 0.0
@@ -41,10 +34,6 @@ def compute_mape(y_true, y_pred):
 
 
 class TrivialMeanBaseline:
-    """
-    Mandatory Trivial Baseline required by Sukkur IBA Guidelines.
-    Predicts category-specific historical mean demand.
-    """
     def __init__(self):
         self.category_means = {}
         self.global_mean = 0.0
@@ -61,10 +50,6 @@ class TrivialMeanBaseline:
 
 
 def build_preprocessor(categorical_cols, numerical_cols):
-    """
-    Constructs ColumnTransformer: StandardScaler for numerical features,
-    OneHotEncoder for categoricals. Fitted ONLY inside training folds.
-    """
     return ColumnTransformer(
         transformers=[
             ('num', StandardScaler(), numerical_cols),
@@ -232,7 +217,6 @@ def train_and_evaluate_models():
     os.makedirs('reports', exist_ok=True)
     results_df.to_csv('reports/model_comparison_results.csv', index=False)
 
-    # Select winner by lowest CV RMSE (no test-set peeking)
     ml_only = results_df[results_df['Model Family'] != 'Trivial Baseline']
     best_model_name = ml_only.sort_values(by=['CV RMSE (5-Fold TS)', 'Overfit Gap (R²)'], ascending=[True, True]).iloc[0]['Model Name']
     best_pipe = trained_pipelines[best_model_name]

@@ -1,13 +1,3 @@
-"""
-Smart Inventory Budget Allocation Engine (Prescriptive Layer) for ShopMind AI.
-Includes Data-Driven ML Demand Inference, Clean Date/Seasonality Intelligence,
-and Mixed-Integer Linear Programming (MILP) Budget Optimization:
-- Pre-Eid / Ramadan Shopping Rush (Apparel, Footwear, Watches, Hosting Surge)
-- Late Winter / End of Season (Anti-Dead-Stock Decay ONLY on true seasonal goods)
-- Winter Wedding Season (Formal Suits, Crockery, Bedding, Watches, Shoes Surge)
-- Summer Peak (Cooling Appliances, Juicers, T-Shirts Surge)
-"""
-
 import json
 import os
 import pickle
@@ -20,12 +10,6 @@ _CACHED_MODEL = None
 
 
 def _load_or_fit_model(model_pipeline_path='models/best_sales_model.joblib'):
-    """
-    Loads the serialized ML pipeline; if unpickling fails across different
-    scikit-learn/Python versions (e.g. on Streamlit Cloud), transparently fits
-    the exact same regularized Random Forest pipeline from ecommerce_store_subset.csv
-    and caches it in memory.
-    """
     global _CACHED_MODEL
     if _CACHED_MODEL is not None:
         return _CACHED_MODEL
@@ -69,7 +53,6 @@ def _load_or_fit_model(model_pipeline_path='models/best_sales_model.joblib'):
 
 
 def _load_feature_defaults(defaults_path='models/feature_defaults.json'):
-    """Loads training-set reference statistics to avoid hardcoded inference constants."""
     if os.path.exists(defaults_path):
         try:
             with open(defaults_path, 'r') as f:
@@ -87,10 +70,6 @@ def _load_feature_defaults(defaults_path='models/feature_defaults.json'):
 
 
 def map_product_title_to_family(title):
-    """
-    Maps specific commercial titles (e.g. 'Anex 3-in-1 Blender Mixer & Juicer')
-    to the exact matching product family from ecommerce_store_subset.csv.
-    """
     t = str(title).lower()
     if 't-shirt' in t or 't - shirt' in t or 'tee' in t:
         return 'T - Shirts'
@@ -168,7 +147,6 @@ def _is_watch_or_accessory(p_lower):
 
 
 def _is_winter_apparel(p_lower):
-    # Exclude watches ('leather') and irons ('heavyweight')
     return (
         any(k in p_lower for k in ['jacket', 'coat', 'sweater', 'hoodie', 'shawl', 'wool', 'thermal wear', 'suit', 'embroidered 3-piece'])
         and not _is_watch_or_accessory(p_lower)
@@ -202,15 +180,6 @@ def _is_year_round_durable(p_lower):
 
 
 def calculate_seasonal_event_factors(categories, product_names, month, day, event):
-    """
-    Computes domain-aware, bug-free seasonal and festive multipliers for Pakistani e-commerce:
-    - Pre-Eid / Ramadan: Surge in Suits, Shirts, Footwear, Watches, Bedding, Crockery
-    - Late Winter / Clearance: Anti-dead-stock decay on TRUE winter apparel & off-season cooling items only
-    - Winter Wedding Season: Formal Suits, Crockery, Bedding, Watches, Formal Footwear, Sofas surge;
-      Summer T-Shirts and Fans slow down
-    - Summer Peak: Cooling appliances, Juicers, T-shirts surge; winter apparel slows down
-    - Regular Business Cycle: Clean 1.0x baseline (mild cooling-appliance note in deep winter/summer)
-    """
     multipliers = []
     descriptions = []
 
@@ -311,21 +280,6 @@ def allocate_budget(
     *args,
     **kwargs
 ):
-    """
-    Inputs:
-      - candidate_df: DataFrame containing:
-          ['product_id', 'product_name', 'category', 'wholesale_cost_pkr', 'selling_price_pkr', 'current_stock_in_hand']
-      - total_budget_pkr: float (e.g. 500,000 PKR)
-      - model_pipeline_path: path to serialized ML pipeline
-      - strategy: 'balanced' (Default)
-      - procurement_date: date object or string (defaults to today)
-      - special_event: Timing scenario (Eid, Late Winter, Wedding, Summer, Regular)
-      - horizon_days: inventory forecasting cycle (default: 30 days)
-
-    Outputs:
-      - results_df: Recommended purchase units per item, total cost, projected profit, ROI
-      - summary_dict: KPI metrics for the executive dashboard
-    """
     df = candidate_df.copy().reset_index(drop=True)
 
     stock_col = None
@@ -414,14 +368,11 @@ def allocate_budget(
     costs = df['wholesale_cost_pkr'].values.astype(float)
     net_needed = df['Net_Restock_Needed'].values.astype(float)
 
-    # Rule 2 & 4: cap spend at 25% of budget per SKU and never exceed net restock needed
     max_spend_per_item = total_budget_pkr * 0.25
     upper_bounds = np.minimum(net_needed, np.floor(max_spend_per_item / np.maximum(costs, 1))).astype(int)
 
-    # Rule 3: exclude loss-making or zero-cost SKUs
     upper_bounds = np.where((profits > 0) & (costs > 0), upper_bounds, 0)
 
-    # Rule 5: minimum 20% fair share for profitable items
     min_safe = np.maximum(1, np.floor(net_needed * 0.20)).astype(int)
     lower_bounds = np.minimum(min_safe, upper_bounds).astype(int)
 
@@ -429,7 +380,6 @@ def allocate_budget(
         idx_max = np.argmax(lower_bounds * costs)
         lower_bounds[idx_max] = max(0, lower_bounds[idx_max] - 1)
 
-    # SciPy MILP minimizes, so negate profits to maximize profit
     c = -profits
     integrality = np.ones(num_items)
     bounds = Bounds(lb=lower_bounds, ub=upper_bounds)
@@ -441,7 +391,6 @@ def allocate_budget(
         recommended_units = np.round(res.x).astype(int)
         status_str = "Optimal Seasonal Replenishment Found"
     else:
-        # Greedy fallback if MILP fails
         recommended_units = lower_bounds.copy()
         current_budget = float(total_budget_pkr - np.sum(recommended_units * costs))
         ratio = profits / np.maximum(costs, 1)
