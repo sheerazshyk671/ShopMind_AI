@@ -90,7 +90,6 @@ def train_and_evaluate_models():
     print(" ", predictor_cols)
     print(f"Target Feature: '{target_col}' (Product Demand / Units Sold)")
 
-    # Chronological Split (80% Train, 20% Hold-out Test)
     train_df, test_df = chronological_train_test_split(df, split_ratio=0.8)
 
     train_start = train_df['Order_Date'].min().strftime('%Y-%m-%d')
@@ -107,16 +106,12 @@ def train_and_evaluate_models():
     X_test = test_df[predictor_cols]
     y_test = test_df[target_col]
 
-    # Save training-only feature defaults for optimizer inference
     feature_defaults = compute_train_feature_defaults(train_df)
     os.makedirs('models', exist_ok=True)
     with open('models/feature_defaults.json', 'w') as f:
         json.dump(feature_defaults, f, indent=2)
     print("Saved training-only inference defaults to 'models/feature_defaults.json'")
 
-    # -------------------------------------------------------------------------
-    # Baseline Model
-    # -------------------------------------------------------------------------
     baseline = TrivialMeanBaseline()
     baseline.fit(X_train, y_train)
     y_pred_base_tr = baseline.predict(X_train)
@@ -135,9 +130,6 @@ def train_and_evaluate_models():
         'CV RMSE (5-Fold TS)': np.nan,
     }]
 
-    # -------------------------------------------------------------------------
-    # TimeSeriesSplit CV on TRAINING SET ONLY (zero test-set peeking!)
-    # -------------------------------------------------------------------------
     tscv = TimeSeriesSplit(n_splits=5)
 
     model_specs = {
@@ -240,7 +232,7 @@ def train_and_evaluate_models():
     os.makedirs('reports', exist_ok=True)
     results_df.to_csv('reports/model_comparison_results.csv', index=False)
 
-    # Select winning model strictly by lowest 5-Fold TimeSeriesSplit CV RMSE (no test peeking!)
+    # Select winner by lowest CV RMSE (no test-set peeking)
     ml_only = results_df[results_df['Model Family'] != 'Trivial Baseline']
     best_model_name = ml_only.sort_values(by=['CV RMSE (5-Fold TS)', 'Overfit Gap (R²)'], ascending=[True, True]).iloc[0]['Model Name']
     best_pipe = trained_pipelines[best_model_name]
@@ -249,9 +241,6 @@ def train_and_evaluate_models():
     joblib.dump(best_pipe, 'models/best_sales_model.joblib')
     print("Saved winning model artifact to 'models/best_sales_model.joblib'")
 
-    # -------------------------------------------------------------------------
-    # Error Analysis (Sukkur IBA Guideline Section 6)
-    # -------------------------------------------------------------------------
     print("\n" + "=" * 78)
     print("4. ERROR ANALYSIS: EXTREME RESIDUAL OUTLIERS (Guideline Section 6)")
     print("=" * 78)

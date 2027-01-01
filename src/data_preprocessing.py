@@ -8,7 +8,7 @@ cold-start imputation (zero future leakage).
 import pandas as pd
 import numpy as np
 
-# Exchange rate / PKR scaling factor: 1 USD ≈ 280 PKR
+# 1 USD ≈ 280 PKR
 PKR_SCALE = 280.0
 
 CATEGORICAL_CLEAN_COLS = [
@@ -20,7 +20,6 @@ CATEGORICAL_CLEAN_COLS = [
     'Payment_method',
 ]
 
-# Core low-noise, leakage-free predictors validated via 5-Fold TimeSeriesSplit CV
 MODEL_CAT_COLS = [
     'Product_Category',
     'Device_Type',
@@ -46,18 +45,14 @@ def load_and_preprocess_data(filepath='ecommerce_store_subset.csv', train_split_
     """
     df = pd.read_csv(filepath)
 
-    # Ensure correct datetime parsing
     df['Order_Date'] = pd.to_datetime(df['Order_Date'])
     df['Time'] = df['Time'].fillna('12:00:00')
 
-    # Sort strictly chronologically by Date and Time
     df = df.sort_values(by=['Order_Date', 'Time']).reset_index(drop=True)
 
-    # Scale monetary variables to realistic PKR values
     df['Sales_PKR'] = df['Sales'] * PKR_SCALE
     df['Profit_PKR'] = df['Profit'] * PKR_SCALE
 
-    # Extract temporal features (no future leakage)
     df['Year'] = df['Order_Date'].dt.year
     df['Month'] = df['Order_Date'].dt.month
     df['Day'] = df['Order_Date'].dt.day
@@ -65,11 +60,9 @@ def load_and_preprocess_data(filepath='ecommerce_store_subset.csv', train_split_
     df['Quarter'] = df['Order_Date'].dt.quarter
     df['IsWeekend'] = (df['DayOfWeek'] >= 5).astype(int)
 
-    # Smooth cyclical encoding for calendar seasonality (Dec wraps smoothly to Jan)
     df['Month_Sin'] = np.sin(2 * np.pi * df['Month'] / 12.0)
     df['Month_Cos'] = np.cos(2 * np.pi * df['Month'] / 12.0)
 
-    # Categorical handling: fill missing & strip trailing/leading whitespace (e.g. 'New ')
     defaults = {
         'Device_Type': 'Web',
         'Customer_Login_type': 'Member',
@@ -83,26 +76,20 @@ def load_and_preprocess_data(filepath='ecommerce_store_subset.csv', train_split_
 
     df['Discount'] = pd.to_numeric(df['Discount'], errors='coerce').fillna(0.0)
 
-    # Compute cold-start fallback statistics from TRAINING slice ONLY (no test leakage)
+    # Cold-start fallbacks from training slice only (no test leakage)
     split_idx = int(len(df) * train_split_ratio)
     train_slice = df.iloc[:split_idx]
     train_global_mean_qty = float(train_slice['Quantity'].mean())
     train_global_median_price = float(train_slice['Sales_PKR'].median())
 
-    # -------------------------------------------------------------------------
-    # Scientific Feature Engineering: Strictly Causal Historical Rolling Lags
-    # -------------------------------------------------------------------------
-    # Shifted expanding average demand per product (past orders only)
     df['Lag_Product_Demand'] = df.groupby('Product')['Quantity'].transform(
         lambda s: s.shift(1).expanding().mean()
     ).fillna(train_global_mean_qty)
 
-    # Shifted expanding average demand per category (past orders only)
     df['Lag_Category_Demand'] = df.groupby('Product_Category')['Quantity'].transform(
         lambda s: s.shift(1).expanding().mean()
     ).fillna(train_global_mean_qty)
 
-    # Historical product typical price tier (past orders median, shifted)
     df['Product_Price_Tier'] = df.groupby('Product')['Sales_PKR'].transform(
         lambda s: s.shift(1).expanding().median()
     ).fillna(train_global_median_price)
@@ -148,7 +135,6 @@ def perform_leakage_audit(df):
         'Shipping_Cost': 'Carrier shipping cost finalized post-fulfillment.'
     }
 
-    # Pruned, leakage-free predictors validated with TimeSeriesSplit CV to prevent overfitting
     predictor_columns = MODEL_CAT_COLS + MODEL_NUM_COLS
     target_column = 'Quantity'
 

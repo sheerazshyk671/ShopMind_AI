@@ -168,7 +168,7 @@ def _is_watch_or_accessory(p_lower):
 
 
 def _is_winter_apparel(p_lower):
-    # Match genuine winter/heavy seasonal clothing — NOT watches ('leather') or irons ('heavyweight')
+    # Exclude watches ('leather') and irons ('heavyweight')
     return (
         any(k in p_lower for k in ['jacket', 'coat', 'sweater', 'hoodie', 'shawl', 'wool', 'thermal wear', 'suit', 'embroidered 3-piece'])
         and not _is_watch_or_accessory(p_lower)
@@ -221,7 +221,6 @@ def calculate_seasonal_event_factors(categories, product_names, month, day, even
         mult = 1.0
         desc = "Regular Standard Baseline (1.0x)"
 
-        # 1. Pre-Eid / Ramadan Festival Rush
         if 'eid' in event_str or 'ramadan' in event_str:
             if (
                 any(k in p_lower for k in ['suit', 'shirt', 'watch', 't-shirt', 'jeans'])
@@ -236,7 +235,6 @@ def calculate_seasonal_event_factors(categories, product_names, month, day, even
                 mult = 1.15
                 desc = "📈 General Festive Retail Lift (+15%)"
 
-        # 2. Late Winter / End of Season Clearance
         elif 'late' in event_str or 'clearance' in event_str:
             if _is_winter_apparel(p_lower):
                 mult = 0.45
@@ -257,7 +255,6 @@ def calculate_seasonal_event_factors(categories, product_names, month, day, even
                 mult = 0.85
                 desc = "⚠️ Conservative End-of-Cycle Capping (-15%)"
 
-        # 3. Winter Wedding Season (Nov - Feb)
         elif 'wedding' in event_str:
             if any(k in p_lower for k in ['suit', 'crockery', 'sheet', 'watch', 'sofa', 'formal shoe']):
                 mult = 1.70
@@ -275,7 +272,6 @@ def calculate_seasonal_event_factors(categories, product_names, month, day, even
                 mult = 1.10
                 desc = "Winter Retail Trend (+10%)"
 
-        # 4. Summer Peak Season (May - Aug)
         elif 'summer' in event_str:
             if _is_summer_cooling_or_apparel(p_lower):
                 mult = 1.85
@@ -287,7 +283,6 @@ def calculate_seasonal_event_factors(categories, product_names, month, day, even
                 mult = 1.05
                 desc = "Summer Baseline (+5%)"
 
-        # 5. Regular Business Cycle (transparent, clean baseline with light seasonal sanity)
         else:
             if month in [11, 12, 1, 2] and _is_cooling_appliance(p_lower):
                 mult = 0.50
@@ -333,7 +328,6 @@ def allocate_budget(
     """
     df = candidate_df.copy().reset_index(drop=True)
 
-    # Standardize stock column name defensively
     stock_col = None
     for candidate in ['current_stock_in_hand', 'current_stock', 'supplier_stock', 'stock', 'inventory']:
         if candidate in df.columns:
@@ -348,7 +342,6 @@ def allocate_budget(
     df['wholesale_cost_pkr'] = pd.to_numeric(df['wholesale_cost_pkr'], errors='coerce').fillna(0.0)
     df['selling_price_pkr'] = pd.to_numeric(df['selling_price_pkr'], errors='coerce').fillna(0.0)
 
-    # Date Handling
     if procurement_date is None:
         target_date = pd.Timestamp.now()
     else:
@@ -359,11 +352,9 @@ def allocate_budget(
     month_sin = float(np.sin(2 * np.pi * month / 12.0))
     month_cos = float(np.cos(2 * np.pi * month / 12.0))
 
-    # Load ML Model Pipeline (with version-safe auto-fit fallback for cloud deployments)
     model = _load_or_fit_model(model_pipeline_path)
     defaults = _load_feature_defaults()
 
-    # Map specific retail product titles to exact ML trained families
     df['model_product_family'] = df['product_name'].apply(map_product_title_to_family)
 
     global_mean = defaults.get('global_mean_demand', 2.50)
@@ -379,7 +370,6 @@ def allocate_budget(
         for p, cost in zip(df['model_product_family'], df['wholesale_cost_pkr'])
     ], dtype=float)
 
-    # Prepare clean inference feature frame matching trained pipeline schema
     inference_features = pd.DataFrame({
         'Product_Category': df['category'].astype(str).str.strip(),
         'Device_Type': ['Web'] * len(df),
@@ -393,16 +383,13 @@ def allocate_budget(
         'Product_Price_Tier': typical_price,
     })
 
-    # Predict daily order demand rate from trained ML model
     predicted_daily_rate = model.predict(inference_features)
     predicted_daily_rate = np.clip(predicted_daily_rate, a_min=0.5, a_max=None)
 
-    # Base category velocity (monthly 30-day absorption benchmark), scaled by horizon_days
     horizon_scale = max(float(horizon_days), 1.0) / 30.0
     category_velocity = {'Fashion': 18.0, 'Electronic': 10.0, 'Home & Furniture': 12.0}
     base_multipliers = df['category'].map(category_velocity).fillna(12.0).values * horizon_scale
 
-    # Calculate Dynamic Seasonal & Event Multipliers
     event_multipliers, event_descriptions = calculate_seasonal_event_factors(
         df['category'], df['product_name'], month, day, special_event
     )
@@ -415,10 +402,8 @@ def allocate_budget(
         np.round(predicted_daily_rate * base_multipliers * event_multipliers).astype(int)
     )
 
-    # Calculate Profit per Unit (Selling Price - Wholesale Cost)
     df['Unit_Profit_PKR'] = df['selling_price_pkr'] - df['wholesale_cost_pkr']
 
-    # Net Restock Needed = max(0, Forecasted Demand - Current Stock in Hand)
     df['Net_Restock_Needed'] = np.maximum(
         0,
         df['Predicted_Demand_Horizon'] - df['current_stock_in_hand']
@@ -429,26 +414,22 @@ def allocate_budget(
     costs = df['wholesale_cost_pkr'].values.astype(float)
     net_needed = df['Net_Restock_Needed'].values.astype(float)
 
-    # -------------------------------------------------------------------------
-    # Optimization Strategy Configuration (Balanced Store Replenishment)
-    # -------------------------------------------------------------------------
-    # 1. No single item can consume more than 25% of total budget
+    # Rule 2 & 4: cap spend at 25% of budget per SKU and never exceed net restock needed
     max_spend_per_item = total_budget_pkr * 0.25
     upper_bounds = np.minimum(net_needed, np.floor(max_spend_per_item / np.maximum(costs, 1))).astype(int)
 
-    # Never purchase loss-making or zero-margin SKUs
+    # Rule 3: exclude loss-making or zero-cost SKUs
     upper_bounds = np.where((profits > 0) & (costs > 0), upper_bounds, 0)
 
-    # 2. Minimum Safe Allocation: At least 20% of net needed restock if profitable & cost allows
+    # Rule 5: minimum 20% fair share for profitable items
     min_safe = np.maximum(1, np.floor(net_needed * 0.20)).astype(int)
     lower_bounds = np.minimum(min_safe, upper_bounds).astype(int)
 
-    # Adjust lower bounds if they exceed budget
     while np.sum(lower_bounds * costs) > total_budget_pkr and np.any(lower_bounds > 0):
         idx_max = np.argmax(lower_bounds * costs)
         lower_bounds[idx_max] = max(0, lower_bounds[idx_max] - 1)
 
-    # Objective: Maximize Profit => Minimize -Profit in SciPy MILP
+    # SciPy MILP minimizes, so negate profits to maximize profit
     c = -profits
     integrality = np.ones(num_items)
     bounds = Bounds(lb=lower_bounds, ub=upper_bounds)
@@ -460,7 +441,7 @@ def allocate_budget(
         recommended_units = np.round(res.x).astype(int)
         status_str = "Optimal Seasonal Replenishment Found"
     else:
-        # Robust Greedy Allocation Fallback
+        # Greedy fallback if MILP fails
         recommended_units = lower_bounds.copy()
         current_budget = float(total_budget_pkr - np.sum(recommended_units * costs))
         ratio = profits / np.maximum(costs, 1)
@@ -478,7 +459,6 @@ def allocate_budget(
     df['Allocated_Cost_PKR'] = df['Recommended_Purchase_Units'] * df['wholesale_cost_pkr']
     df['Projected_Profit_PKR'] = df['Recommended_Purchase_Units'] * df['Unit_Profit_PKR']
 
-    # Calculate Summary KPIs
     total_spent = float(df['Allocated_Cost_PKR'].sum())
     remaining_budget = float(total_budget_pkr - total_spent)
     total_projected_profit = float(df['Projected_Profit_PKR'].sum())

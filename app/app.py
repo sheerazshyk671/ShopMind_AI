@@ -7,7 +7,6 @@ import os
 import sys
 from pathlib import Path
 
-# Ensure project root directory is always on sys.path regardless of where streamlit is run from
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -22,7 +21,6 @@ import src.optimizer
 importlib.reload(src.optimizer)
 from src.optimizer import allocate_budget
 
-# Page configuration
 st.set_page_config(
     page_title="ShopMind AI — Smart Budget Allocation",
     page_icon="🛍️",
@@ -30,7 +28,6 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Custom CSS for Premium Corporate Look
 st.markdown("""
 <style>
     .main-title {
@@ -73,11 +70,9 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# App Header
 st.markdown('<div class="main-title">🛍️ ShopMind AI</div>', unsafe_allow_html=True)
 st.markdown('<div class="sub-title">Smart E-Commerce Sales Forecasting & Inventory Budget Allocation System (PKR)</div>', unsafe_allow_html=True)
 
-# Sidebar
 st.sidebar.image("https://img.icons8.com/isometric/100/shopping-cart-loaded.png", width=70)
 st.sidebar.header("⚙️ Seller Configuration")
 
@@ -136,7 +131,6 @@ if data_source == "Upload Custom Procurement CSV":
             mime="text/csv"
         )
 
-# Load data based on selection
 if data_source == "Upload Custom Procurement CSV" and uploaded_file is not None:
     try:
         candidate_df = pd.read_csv(uploaded_file)
@@ -147,14 +141,12 @@ if data_source == "Upload Custom Procurement CSV" and uploaded_file is not None:
 else:
     candidate_df = pd.read_csv("templates/sample_pakistan_procurement.csv")
 
-# Main Content Area
 col_btn, col_info = st.columns([1, 3])
 with col_btn:
     run_opt = st.button("⚡ Optimize Purchase Plan", type="primary", use_container_width=True)
 with col_info:
     st.caption(f"Ready to replenish **{len(candidate_df)} items** with a budget of **Rs. {budget_input:,.0f}**")
 
-# Run optimization
 with st.spinner("Calculating optimal stock replenishment allocation..."):
     results_df, summary = allocate_budget(
         candidate_df, 
@@ -165,7 +157,6 @@ with st.spinner("Calculating optimal stock replenishment allocation..."):
 
 st.info(f"🗓️ **Active Context:** Date: **{procurement_date.strftime('%B %d, %Y')}** | Scenario: **{special_event}**")
 
-# Display KPI Cards
 k1, k2, k3, k4, k5 = st.columns(5)
 
 with k1:
@@ -218,7 +209,6 @@ tab_plan, tab_visual = st.tabs(["📋 Purchase Plan", "📈 Visual Insights"])
 with tab_plan:
     st.markdown("### 📋 Recommended Stock Purchase Order (Replenishment Plan)")
 
-    # Filter and format table
     display_df = results_df.copy()
     display_df['Status'] = display_df['Recommended_Purchase_Units'].apply(
         lambda x: "✅ Purchase" if x > 0 else "❌ Skip (Stock Full)"
@@ -259,7 +249,6 @@ with tab_plan:
         height=420
     )
 
-    # Export CSV Button
     csv_data = formatted_df.to_csv(index=False).encode('utf-8')
     st.download_button(
         label="📥 Export Recommended Purchase Order (CSV)",
@@ -272,7 +261,6 @@ with tab_plan:
 with tab_visual:
     st.markdown("### 📈 Visual Replenishment Insights")
 
-    # Shared cohesive color palette
     CAT_COLORS = {
         'Fashion': '#1E3A8A',
         'Home & Furniture': '#0D9488',
@@ -286,14 +274,10 @@ with tab_visual:
         return s if len(s) <= max_len else s[: max_len - 1].rstrip() + "…"
 
 
-    # Filter active purchase items (fallback to full df if none)
     active_df = results_df[results_df['Recommended_Purchase_Units'] > 0].copy()
     if active_df.empty:
         active_df = results_df.copy()
 
-    # -------------------------------------------------------------------------
-    # ROW 1: Budget Allocation Donut + Investment vs Profit by Category
-    # -------------------------------------------------------------------------
     vcol1, vcol2 = st.columns(2)
 
     with vcol1:
@@ -389,9 +373,6 @@ with tab_visual:
         )
         st.plotly_chart(fig_cat_bar, use_container_width=True)
 
-    # -------------------------------------------------------------------------
-    # ROW 2: Full-Width Horizontal Inventory Coverage Chart (No Cramped Labels!)
-    # -------------------------------------------------------------------------
     cov_df = results_df.copy()
     cov_df['short_name'] = cov_df['product_name'].apply(lambda x: _short_name(x, 36))
     cov_df = cov_df.sort_values(by='Predicted_Demand_Horizon', ascending=True)
@@ -445,9 +426,6 @@ with tab_visual:
     )
     st.plotly_chart(fig_cov, use_container_width=True)
 
-    # -------------------------------------------------------------------------
-    # ROW 3: Top Profit Contributors + Capital Efficiency Scatter
-    # -------------------------------------------------------------------------
     bcol1, bcol2 = st.columns(2)
 
     with bcol1:
